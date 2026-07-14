@@ -44,8 +44,7 @@ export async function verifySessionToken(
       return null;
     }
     return { sub: payload.sub, login: payload.login, avatar: payload.avatar };
-  } catch (err) {
-    console.error("[debug] verifySessionToken failed:", err);
+  } catch {
     return null;
   }
 }
@@ -53,14 +52,6 @@ export async function verifySessionToken(
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  console.error(
-    "[debug] getSession cookie name:",
-    SESSION_COOKIE_NAME,
-    "present:",
-    !!token,
-    "all cookie names:",
-    cookieStore.getAll().map((c) => c.name)
-  );
   if (!token) return null;
   return verifySessionToken(token);
 }

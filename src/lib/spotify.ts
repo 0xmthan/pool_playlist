@@ -57,6 +57,12 @@ export interface SpotifyTrack {
   durationMs: number;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const MAX_TRANSIENT_RETRIES = 2;
+
 export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
   const token = await getAccessToken();
   const params = new URLSearchParams({
@@ -65,9 +71,22 @@ export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
     limit: "10",
   });
 
-  const response = await fetch(`${SPOTIFY_SEARCH_URL}?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  let response: Response;
+  let attempt = 0;
+  while (true) {
+    try {
+      response = await fetch(`${SPOTIFY_SEARCH_URL}?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      break;
+    } catch (err) {
+      if (attempt >= MAX_TRANSIENT_RETRIES) {
+        throw err;
+      }
+      attempt += 1;
+      await sleep(300 * attempt);
+    }
+  }
   if (!response.ok) {
     throw new Error(`Spotify search failed: ${response.status}`);
   }

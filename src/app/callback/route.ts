@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { exchangeCodeForToken, fetchFtMe } from "@/lib/ftOAuth";
+import { exchangeCodeForToken, fetchFtMe, getAppOrigin } from "@/lib/ftOAuth";
 import { upsertUser } from "@/lib/db";
 import {
   clearStateCookie,
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
 
   if (!code || !state || !expectedState || state !== expectedState) {
     const response = NextResponse.redirect(
-      new URL("/login?error=state_mismatch", request.url)
+      new URL("/login?error=state_mismatch", getAppOrigin())
     );
     clearStateCookie(response);
     return response;
@@ -40,13 +40,13 @@ export async function GET(request: NextRequest) {
       avatar: dbUser.avatarUrl ?? "",
     });
 
-    const response = NextResponse.redirect(new URL("/", request.url));
+    const response = NextResponse.redirect(new URL("/", getAppOrigin()));
     clearStateCookie(response);
     setSessionCookie(response, sessionToken);
     return response;
   } catch {
     const response = NextResponse.redirect(
-      new URL("/login?error=auth_failed", request.url)
+      new URL("/login?error=auth_failed", getAppOrigin())
     );
     clearStateCookie(response);
     return response;
