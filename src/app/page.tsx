@@ -1,8 +1,10 @@
 import Image from "next/image";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { getSyncState } from "@/lib/db";
 import { syncCampusUsersIfNeeded } from "@/lib/campusSync";
+import { isAdmin } from "@/lib/admin";
 import PlaylistManager from "@/components/PlaylistManager";
 import SyncGate from "@/components/SyncGate";
 
@@ -37,12 +39,22 @@ export default async function Home() {
 
       <PlaylistManager />
 
-      <a
-        href="/api/auth/logout"
-        className="absolute bottom-4 text-sm font-medium text-zinc-500 hover:text-black dark:text-zinc-400 dark:hover:text-zinc-50"
-      >
-        Log out
-      </a>
+      <div className="absolute bottom-4 flex items-center gap-4">
+        {isAdmin(session.login) && (
+          <Link
+            href="/admin"
+            className="text-sm font-medium text-zinc-500 hover:text-black dark:text-zinc-400 dark:hover:text-zinc-50"
+          >
+            Admin
+          </Link>
+        )}
+        <a
+          href="/api/auth/logout"
+          className="text-sm font-medium text-zinc-500 hover:text-black dark:text-zinc-400 dark:hover:text-zinc-50"
+        >
+          Log out
+        </a>
+      </div>
     </div>
   );
 }

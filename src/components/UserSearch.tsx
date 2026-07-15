@@ -28,7 +28,7 @@ export default function UserSearch({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    if (trimmed.length < 5) {
+    if (!trimmed) {
       setUsers([]);
       setError(false);
       setLoading(false);
@@ -37,6 +37,11 @@ export default function UserSearch({
     }
 
     setLoading(true);
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10_000);
     try {
       const response = await fetch(
         `/api/ft/campus-users?q=${encodeURIComponent(trimmed)}`,
@@ -48,11 +53,12 @@ export default function UserSearch({
       setError(false);
       setHasSearched(true);
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if ((err as Error).name !== "AbortError" || timedOut) {
         setError(true);
         setUsers([]);
       }
     } finally {
+      clearTimeout(timeoutId);
       if (abortRef.current === controller) setLoading(false);
     }
   }
@@ -60,7 +66,7 @@ export default function UserSearch({
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
       runSearch(query);
-    }, 300);
+    }, 700);
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);

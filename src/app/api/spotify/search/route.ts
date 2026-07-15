@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
-import { searchTracks } from "@/lib/spotify";
+import { searchTracks, SpotifyRateLimitError } from "@/lib/spotify";
 
 export async function GET(request: NextRequest) {
   // TEMP: auth check disabled for local testing, re-enable before shipping
@@ -19,6 +19,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ tracks });
   } catch (err) {
     console.error(`Spotify search failed for query "${query}":`, err);
+    if (err instanceof SpotifyRateLimitError) {
+      return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+    }
     return NextResponse.json({ error: "search_failed" }, { status: 502 });
   }
 }

@@ -21,7 +21,9 @@ export default function SongSearch({
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<SpotifyTrack[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"none" | "rate_limited" | "generic">(
+    "none"
+  );
   const [selected, setSelected] = useState<SpotifyTrack[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -71,33 +73,42 @@ export default function SongSearch({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    if (trimmed.length < 5) {
+    if (!trimmed) {
       setTracks([]);
-      setError(false);
+      setError("none");
       setLoading(false);
       setHasSearched(false);
       return;
     }
 
     setLoading(true);
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 10_000);
     try {
       const response = await fetch(
         `/api/spotify/search?q=${encodeURIComponent(trimmed)}`,
         { signal: controller.signal }
       );
+      if (response.status === 429) {
+        setError("rate_limited");
+        setTracks([]);
+        return;
+      }
       if (!response.ok) throw new Error("search failed");
       const data = await response.json();
-      console.log("search results for", trimmed, data.tracks);
       setTracks(data.tracks ?? []);
-      setError(false);
+      setError("none");
       setHasSearched(true);
     } catch (err) {
-      console.log("search error for", trimmed, err);
-      if ((err as Error).name !== "AbortError") {
-        setError(true);
+      if ((err as Error).name !== "AbortError" || timedOut) {
+        setError("generic");
         setTracks([]);
       }
     } finally {
+      clearTimeout(timeoutId);
       if (abortRef.current === controller) setLoading(false);
     }
   }
@@ -105,7 +116,7 @@ export default function SongSearch({
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
       runSearch(query);
-    }, 300);
+    }, 700);
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -190,12 +201,17 @@ export default function SongSearch({
       {loading && (
         <p className="mt-2 text-sm text-zinc-500">Searching...</p>
       )}
-      {error && (
+      {error === "rate_limited" && (
+        <p className="mt-2 text-sm text-red-500">
+          Rate limit hit. Try again in a moment.
+        </p>
+      )}
+      {error === "generic" && (
         <p className="mt-2 text-sm text-red-500">
           Something went wrong. Try again.
         </p>
       )}
-      {!loading && !error && hasSearched && tracks.length === 0 && (
+      {!loading && error === "none" && hasSearched && tracks.length === 0 && (
         <p className="mt-2 text-sm text-zinc-500">No results found.</p>
       )}
 

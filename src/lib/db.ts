@@ -229,3 +229,96 @@ export async function finishCampusSync(): Promise<void> {
 export async function failCampusSync(): Promise<void> {
   await pool.query(`UPDATE campus_sync_state SET syncing = false WHERE id = 1`);
 }
+
+export interface AdminStats {
+  campusUserCount: number;
+  registeredUserCount: number;
+  playlistCount: number;
+  trackCount: number;
+}
+
+export async function getAdminStats(): Promise<AdminStats> {
+  const [campusUsers, registeredUsers, playlists, tracks] = await Promise.all([
+    pool.query<{ count: string }>(`SELECT count(*) FROM campus_users`),
+    pool.query<{ count: string }>(`SELECT count(*) FROM users`),
+    pool.query<{ count: string }>(
+      `SELECT count(DISTINCT intra_id) FROM campus_user_tracks`
+    ),
+    pool.query<{ count: string }>(`SELECT count(*) FROM campus_user_tracks`),
+  ]);
+  return {
+    campusUserCount: Number(campusUsers.rows[0].count),
+    registeredUserCount: Number(registeredUsers.rows[0].count),
+    playlistCount: Number(playlists.rows[0].count),
+    trackCount: Number(tracks.rows[0].count),
+  };
+}
+
+export interface AdminAppUser {
+  login: string;
+  avatarUrl: string | null;
+  createdAt: string;
+}
+
+export async function getAppUsers(): Promise<AdminAppUser[]> {
+  const result = await pool.query<{
+    login: string;
+    avatar_url: string | null;
+    created_at: Date;
+  }>(`SELECT login, avatar_url, created_at FROM users ORDER BY created_at DESC`);
+  return result.rows.map((row) => ({
+    login: row.login,
+    avatarUrl: row.avatar_url,
+    createdAt: row.created_at.toISOString(),
+  }));
+}
+
+export interface AdminPlaylistEntry {
+  intraId: number;
+  login: string;
+  avatarUrl: string | null;
+  tracks: {
+    id: string;
+    name: string;
+    artists: string;
+    albumArtUrl: string | null;
+  }[];
+}
+
+export async function getAllPlaylists(): Promise<AdminPlaylistEntry[]> {
+  const result = await pool.query<{
+    intra_id: number;
+    login: string;
+    avatar_url: string | null;
+    track_id: string;
+    track_name: string;
+    artists: string;
+    album_art_url: string | null;
+  }>(
+    `SELECT cu.intra_id, cu.login, cu.avatar_url, cut.track_id, cut.track_name, cut.artists, cut.album_art_url
+     FROM campus_user_tracks cut
+     JOIN campus_users cu ON cu.intra_id = cut.intra_id
+     ORDER BY cu.login, cut.created_at`
+  );
+
+  const entries = new Map<number, AdminPlaylistEntry>();
+  for (const row of result.rows) {
+    let entry = entries.get(row.intra_id);
+    if (!entry) {
+      entry = {
+        intraId: row.intra_id,
+        login: row.login,
+        avatarUrl: row.avatar_url,
+        tracks: [],
+      };
+      entries.set(row.intra_id, entry);
+    }
+    entry.tracks.push({
+      id: row.track_id,
+      name: row.track_name,
+      artists: row.artists,
+      albumArtUrl: row.album_art_url,
+    });
+  }
+  return Array.from(entries.values());
+}

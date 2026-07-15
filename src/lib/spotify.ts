@@ -61,7 +61,15 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const MAX_TRANSIENT_RETRIES = 2;
+export class SpotifyRateLimitError extends Error {
+  constructor() {
+    super("Spotify rate limit exceeded");
+    this.name = "SpotifyRateLimitError";
+  }
+}
+
+const MAX_RETRIES = 1;
+const MAX_RETRY_WAIT_MS = 1500;
 
 export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
   const token = await getAccessToken();
@@ -70,24 +78,39 @@ export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
     type: "track",
     limit: "10",
   });
+  const url = `${SPOTIFY_SEARCH_URL}?${params.toString()}`;
 
   let response: Response;
   let attempt = 0;
   while (true) {
     try {
-      response = await fetch(`${SPOTIFY_SEARCH_URL}?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      break;
+      response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     } catch (err) {
-      if (attempt >= MAX_TRANSIENT_RETRIES) {
+      if (attempt >= MAX_RETRIES) {
         throw err;
       }
       attempt += 1;
       await sleep(300 * attempt);
+      continue;
     }
+
+    if (response.status === 429 && attempt < MAX_RETRIES) {
+      const retryAfterHeader = response.headers.get("retry-after");
+      const waitMs = Math.min(
+        retryAfterHeader ? Number(retryAfterHeader) * 1000 : 500,
+        MAX_RETRY_WAIT_MS
+      );
+      attempt += 1;
+      await sleep(waitMs);
+      continue;
+    }
+    break;
   }
+
   if (!response.ok) {
+    if (response.status === 429) {
+      throw new SpotifyRateLimitError();
+    }
     throw new Error(`Spotify search failed: ${response.status}`);
   }
 
